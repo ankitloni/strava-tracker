@@ -1,0 +1,21 @@
+HYROX.io Athlete Dashboard - Setup Instructions
+==========================================
+
+This project requires a Google Gemini API Key for the AI Calorie Tracker feature.
+
+1. GET A GEMINI API KEY:
+   - Go to Google AI Studio (https://aistudio.google.com/)
+   - Create a free API key for Gemini 2.0 Flash or 1.5 Flash.
+
+2. CONFIGURE THE PROJECT:
+   - Create a `.env` file in the root directory (if it doesn't exist).
+   - Add the following line:
+     REACT_APP_GEMINI_API_KEY=your_actual_api_key_here
+
+3. RUN THE APPLICATION:
+   - Run `npm install` (first time only)
+   - Run `npm start` to launch the dashboard.
+
+4. USAGE:
+   - Navigate to the Calorie Tracker tab.
+   - Use the "✦ AI ANALYSIS" mode to log meals using natural language.

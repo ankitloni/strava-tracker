@@ -1,0 +1,80 @@
+const DEFAULT_WEEK = [
+  {
+    day: 'Monday', shortDay: 'MON', type: 'gym', theme: 'Upper Strength',
+    label: 'Upper Body — Strength & Aesthetics',
+    description: 'Heavy compound work and strength focus. Evening session.',
+    run: null,
+    exercises: [
+      { name: 'Pull-Ups / Lat Pulldown', sets: 4, reps: '6', weight: '', note: '', logged: false },
+      { name: 'Seated Row', sets: 3, reps: '8–10', weight: '', note: '', logged: false },
+      { name: 'Lateral Raises', sets: 3, reps: '12–15', weight: '', note: '', logged: false },
+      { name: 'Face Pulls', sets: 3, reps: '15', weight: '', note: '', logged: false },
+      { name: 'Biceps + Triceps Superset', sets: 1, reps: '2–3 rounds', weight: '', note: '', logged: false },
+    ],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Tuesday', shortDay: 'TUE', type: 'both', theme: 'Run + Legs',
+    label: 'AM Z2 Run · PM Lower Body',
+    description: 'Easy morning run followed by run-safe leg strength in the evening.',
+    run: { type: 'Easy Zone 2', distance: '8–12 km', hr: 'Z2 @ 134–150 bpm', notes: 'Maintain strict Z2.' },
+    exercises: [
+      { name: 'Bulgarian Split Squat', sets: 3, reps: '6/leg', weight: '', note: '', logged: false },
+      { name: 'Romanian Deadlift', sets: 3, reps: '6', weight: '', note: 'Moderate weight', logged: false },
+      { name: 'Tibialis raises', sets: 2, reps: '8/leg', weight: '', note: '', logged: false },
+      { name: 'Slow Calf Raises', sets: 3, reps: '12', weight: '', note: '', logged: false },
+      { name: 'Glute Med / Band Work', sets: 2, reps: '15', weight: '', note: '', logged: false },
+    ],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Wednesday', shortDay: 'WED', type: 'run', theme: 'HYROX',
+    label: 'HYROX Intervals',
+    description: '4x1 km zone 3 hyrox intervals. Focus on controlled pace under fatigue.',
+    run: { type: 'HYROX Interval', distance: '4x1 km', hr: 'Zone 3', notes: 'Controlled effort.' },
+    exercises: [],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Thursday', shortDay: 'THU', type: 'both', theme: 'Run + Upper',
+    label: 'AM Recovery Run · PM Upper Volume',
+    description: 'Short recovery run in the morning, followed by lean-focused upper body in the evening.',
+    run: { type: 'Easy Z2 Recovery', distance: '6–8 km', hr: 'Low Z2', notes: 'Recovery focus.' },
+    exercises: [
+      { name: 'Tricep Extensions', sets: 3, reps: '12', weight: '', note: '', logged: false },
+      { name: 'Tricep Pullback', sets: 3, reps: '12', weight: '', note: '', logged: false },
+      { name: 'Shoulder Press', sets: 3, reps: '10', weight: '', note: '', logged: false },
+    ],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Friday', shortDay: 'FRI', type: 'gym', theme: 'Chest Focus',
+    label: 'Chest & Push',
+    description: 'Evening session focused on chest hypertrophy.',
+    run: null,
+    exercises: [
+      { name: 'Chest Press', sets: 3, reps: '8', weight: '', note: '', logged: false },
+      { name: 'Incline Chest Press', sets: 3, reps: '8', weight: '', note: '', logged: false },
+      { name: 'Cable Press', sets: 3, reps: '8', weight: '', note: '', logged: false },
+    ],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Saturday', shortDay: 'SAT', type: 'rest', theme: 'Recover',
+    label: 'Rest Day',
+    description: 'Full recovery to prep for the Sunday long run.',
+    run: null,
+    exercises: [],
+    completed: false, sessionNote: '',
+  },
+  {
+    day: 'Sunday', shortDay: 'SUN', type: 'run', theme: 'Long Run',
+    label: 'Sunday Long Z2',
+    description: 'The primary endurance session of the week.',
+    run: { type: 'Long Run Z2', distance: '18–26 km', hr: 'Strict Z2', notes: 'Endurance cornerstone.' },
+    exercises: [],
+    completed: false, sessionNote: '',
+  },
+];
+
+export default DEFAULT_WEEK;
