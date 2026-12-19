@@ -1,326 +1,754 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
 import T from '../styles/theme';
-import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip } from 'recharts';
-import { Card, SectionLabel, StatCard, CustomTooltip } from './UI';
-import { load, save, KEYS } from '../data/storage';
-import { fetchActivities } from '../data/stravaAPI';
+import {
+  Card,
+  CustomTooltip,
+  EmptyState,
+  FilterPills,
+  ProgressBar,
+  SectionLabel,
+  StatCard,
+  Tag,
+} from './UI';
+import { useStrava } from '../context/StravaContext';
+import {
+  buildPaceTrend,
+  computeHrZoneDistribution,
+  fetchAppState,
+  formatPaceFromSecPerKm,
+  isRunSport,
+  saveAppState,
+} from '../data/stravaAPI';
+import { computeDailyRecommendedDistance } from '../data/analytics';
+import { KEYS, load, save } from '../data/storage';
+import {
+  IconActivity,
+  IconClock,
+  IconFlame,
+  IconHeart,
+  IconMountain,
+  IconTarget,
+} from './Icons';
+import {
+  ConnectivityPanel,
+  ConsistencyHeatmap,
+  GearMileagePanel,
+  PersonalRecordsPanel,
+  TrainingLoadPanel,
+} from './AnalyticsWidgets';
 
-const HR_ZONES = [
-  { id: 'Z1', label: 'WARM_UP', color: T.blue },
-  { id: 'Z2', label: 'BASE_ENDURANCE', color: T.yellow },
-  { id: 'Z3', label: 'AEROBIC', color: T.red },
-  { id: 'Z4', label: 'THRESHOLD', color: T.black },
+const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+const SPORT_FILTERS = [
+  { value: 'ALL', label: 'All Sports', color: T.brand },
+  { value: 'RUN', label: 'Runs', color: T.green },
+  { value: 'HYROX', label: 'HYROX / Workout', color: T.amber },
+  { value: 'OTHER', label: 'Other', color: T.blue },
 ];
 
-function MonthlyProgressBar({ current, target }) {
-//... MonthlyProgressBar remains unchanged
-
-  const pct = Math.min(100, Math.round((current / target) * 100)) || 0;
-  return (
-    <div style={{ background: T.white, border: T.thick, padding: '40px', display: 'flex', flexDirection: 'column', justifyContent: 'center', boxShadow: T.shadowLg }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 24 }}>
-        <div>
-          <div className="label-mono" style={{ color: T.mutedForeground }}>MONTHLY_VOLUME</div>
-          <div style={{ fontSize: 48, fontWeight: 900, color: T.black, marginTop: 8 }}>{current} km <span style={{ fontSize: 20, color: T.mutedForeground }}>/ {target} km</span></div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 64, fontWeight: 900, color: T.blue, lineHeight: 0.8 }}>{pct}%</div>
-          <div className="label-mono" style={{ color: T.mutedForeground, marginTop: 8 }}>COMPLETION</div>
-        </div>
-      </div>
-      <div style={{ height: 24, background: T.bg, border: T.medium, position: 'relative' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: T.red, borderRight: T.medium }} />
-      </div>
-    </div>
-  );
+function formatHoursMinutes(totalSec) {
+  const sec = Math.max(0, Math.round(totalSec || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  if (h === 0) return `${m}m`;
+  return `${h}h ${m}m`;
 }
 
-function RecentActivityStream({ onSelect }) {
-  const [activities] = useState(() => {
-    try {
-      const cached = load(KEYS.STRAVA_CACHE);
-      return Array.isArray(cached) ? cached.slice(0, 5) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {activities.length > 0 ? activities.map((a, i) => (
-        <div 
-          key={i} 
-          onClick={() => onSelect && onSelect(a)}
-          style={{ 
-            display: 'flex', 
-            justifyContent: 'space-between', 
-            alignItems: 'center',
-            padding: '20px',
-            background: T.bg,
-            border: T.medium,
-            cursor: 'pointer',
-            boxShadow: '4px 4px 0px 0px rgba(15,23,42,1)',
-            transition: 'transform 0.1s'
-          }}
-          onMouseDown={e => e.currentTarget.style.transform = 'translate(2px, 2px)'}
-          onMouseUp={e => e.currentTarget.style.transform = 'translate(0, 0)'}
-        >
-          <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
-            <div style={{ width: 40, height: 40, background: i % 2 === 0 ? T.red : T.blue, display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.white, fontWeight: 900, border: T.thin }}>
-              {a?.type === 'Run' ? '🏃' : '🏋️'}
-            </div>
-            <div>
-              <div style={{ color: T.black, fontWeight: 900, fontSize: 16 }}>{(a?.name || 'LOG_ENTRY').toUpperCase()}</div>
-              <div className="label-mono" style={{ color: T.mutedForeground, fontSize: 10, marginTop: 4 }}>{a?.start_date_local ? new Date(a.start_date_local).toLocaleDateString() : 'UNKNOWN_DATE'}</div>
-            </div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ color: T.black, fontWeight: 900, fontSize: 24 }}>{a?.distance != null ? (typeof a.distance === 'number' ? (a.distance > 1000 ? (a.distance/1000).toFixed(2) : a.distance.toFixed(2)) : parseFloat(a.distance || 0).toFixed(2)) : '0.00'} KM</div>
-          </div>
-        </div>
-      )) : (
-        <div style={{ color: T.mutedForeground, padding: '20px', border: `4px dashed ${T.mutedForeground}`, textAlign: 'center', fontWeight: 900 }}>NO_RECENT_TELEMETRY</div>
-      )}
-    </div>
-  );
+function matchesSportFilter(activity, sportFilter) {
+  if (sportFilter === 'ALL') return true;
+  if (sportFilter === 'RUN') return isRunSport(activity);
+  if (sportFilter === 'HYROX') return activity.type === 'HYROX' || activity.sportType === 'Workout';
+  return !isRunSport(activity) && activity.type !== 'HYROX' && activity.sportType !== 'Workout';
 }
 
-export default function Dashboard({ onSelectActivity }) {
-  const [activities, setActivities] = useState(() => {
-    try {
-      const cached = load(KEYS.STRAVA_CACHE);
-      return Array.isArray(cached) ? cached : [];
-    } catch {
-      return [];
-    }
-  });
+function pctDelta(current, previous) {
+  if (!previous || previous <= 0) return null;
+  const pct = Math.round(((current - previous) / previous) * 100);
+  return { value: pct, positive: pct >= 0 };
+}
 
-  // Fetch live on load
-  useEffect(() => {
-    async function fetchLive() {
-      try {
-        const raw = await fetchActivities(3);
-        setActivities(raw);
-        save(KEYS.STRAVA_CACHE, raw);
-      } catch (e) {
-        console.error("Dashboard live fetch failed:", e);
-      }
-    }
-    fetchLive();
-  }, []);
+export default function Dashboard({ onSelectActivity, onNavigate }) {
+  const { activities, loading, status, athleteZones, athleteProfile, connect } = useStrava();
 
   const availableYears = useMemo(() => {
-    if (!activities || activities.length === 0) return [new Date().getFullYear().toString()];
-    const years = new Set(activities.map(a => new Date(a.start_date_local).getFullYear().toString()));
+    const curYear = new Date().getFullYear().toString();
+    if (!activities || activities.length === 0) return [curYear];
+    const years = new Set(
+      activities
+        .filter((a) => a.startDateLocal)
+        .map((a) => new Date(a.startDateLocal).getFullYear().toString())
+    );
+    years.add(curYear);
     return Array.from(years).sort().reverse();
   }, [activities]);
 
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear().toString());
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth().toString());
+  const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [sportFilter, setSportFilter] = useState('RUN');
+  const [goals, setGoals] = useState(() => load(KEYS.GOALS) || { monthlyKm: 180, yearlyKm: 1800 });
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [goalInput, setGoalInput] = useState('');
+
+  // Hydrate volume goals from Supabase/server state
+  useEffect(() => {
+    let active = true;
+    fetchAppState()
+      .then((state) => {
+        if (active && state?.goals && typeof state.goals === 'object') {
+          setGoals(state.goals);
+          save(KEYS.GOALS, state.goals);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const filteredActivities = useMemo(() => {
-    if (!activities) return [];
-    return activities.filter(a => {
-      if (!a.start_date_local) return false;
-      const d = new Date(a.start_date_local);
+    return (activities || []).filter((a) => {
+      if (!a.startDateLocal || !matchesSportFilter(a, sportFilter)) return false;
+      const d = new Date(a.startDateLocal);
       if (d.getFullYear().toString() !== selectedYear) return false;
       if (selectedMonth !== 'ALL' && d.getMonth().toString() !== selectedMonth) return false;
       return true;
     });
-  }, [activities, selectedYear, selectedMonth]);
+  }, [activities, selectedYear, selectedMonth, sportFilter]);
 
-  const customStats = useMemo(() => {
-    let yearDist = 0;
-    let monthDist = 0;
-    let runMonthDist = 0;
-    let runMonthTime = 0;
+  const previousPeriodActivities = useMemo(() => {
+    return (activities || []).filter((a) => {
+      if (!a.startDateLocal || !matchesSportFilter(a, sportFilter)) return false;
+      const d = new Date(a.startDateLocal);
+      if (selectedMonth === 'ALL') {
+        return d.getFullYear() === Number(selectedYear) - 1;
+      }
+      const m = Number(selectedMonth);
+      const prevYear = m === 0 ? Number(selectedYear) - 1 : Number(selectedYear);
+      const prevMonth = m === 0 ? 11 : m - 1;
+      return d.getFullYear() === prevYear && d.getMonth() === prevMonth;
+    });
+  }, [activities, selectedYear, selectedMonth, sportFilter]);
 
-    const currentYear = new Date().getFullYear().toString();
+  const stats = useMemo(() => {
+    const sumDist = (list) => list.reduce((s, a) => s + a.distanceKm, 0);
+    const sumTime = (list) => list.reduce((s, a) => s + (a.durationSec || 0), 0);
+    const sumElev = (list) => list.reduce((s, a) => s + (a.elevation || 0), 0);
 
-    if (activities && activities.length > 0) {
-       activities.forEach(a => {
-         if (!a.start_date_local) return;
-         const d = new Date(a.start_date_local);
-         const distKm = (a.distance || 0) / 1000;
-         const isRun = a.type === 'Run' || a.type === 'VirtualRun' || a.type === 'TrailRun';
+    const totalKm = sumDist(filteredActivities);
+    const totalSec = sumTime(filteredActivities);
+    const totalElev = sumElev(filteredActivities);
+    const prevKm = sumDist(previousPeriodActivities);
+    const prevSec = sumTime(previousPeriodActivities);
 
-         // "KM THIS YEAR" strict rule: Always the current calendar year regardless of year filter
-         if (d.getFullYear().toString() === currentYear) {
-            yearDist += distKm;
-         }
+    // Compute clean run pace excluding outliers/walks (<2:30/km or >12:00/km)
+    const validRuns = filteredActivities.filter(
+      (a) => isRunSport(a) && a.distanceKm >= 0.5 && a.paceSecPerKm >= 150 && a.paceSecPerKm <= 720
+    );
+    const runDist = validRuns.reduce((s, a) => s + a.distanceKm, 0);
+    const runSec = validRuns.reduce((s, a) => s + (a.durationSec || 0), 0);
+    const avgPaceSec = runDist > 0 ? runSec / runDist : 0;
+    const fastestPaceSec = validRuns.length > 0 ? Math.min(...validRuns.map((a) => a.paceSecPerKm)) : 0;
 
-         // The remaining filters and KPIs strictly obey selectedYear and selectedMonth
-         if (d.getFullYear().toString() === selectedYear) {
-            const targetMonth = selectedMonth === 'ALL' ? new Date().getMonth().toString() : selectedMonth;
-            if (d.getMonth().toString() === targetMonth) {
-               monthDist += distKm;
-               
-               if (isRun) {
-                 runMonthDist += distKm;
-                 const mt = typeof a.moving_time === 'number' ? a.moving_time : (parseInt(a.moving_time) || 0);
-                 runMonthTime += mt;
-               }
-            }
-         }
-       });
-    }
+    const hrList = filteredActivities.filter((a) => a.avgHR > 0);
+    const avgHR = hrList.length > 0
+      ? Math.round(hrList.reduce((s, a) => s + a.avgHR, 0) / hrList.length)
+      : 0;
 
-    let weeklyAvg = 0;
-    let avgPaceStr = '0:00/km';
-
-    if (monthDist > 0) {
-       weeklyAvg = monthDist / 4.345;
-    }
-
-    if (runMonthDist > 0) {
-       const secPerKm = runMonthTime / runMonthDist;
-       avgPaceStr = `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')}/km`;
-    }
+    const divisor = selectedMonth === 'ALL'
+      ? (selectedYear === new Date().getFullYear().toString()
+          ? Math.max(1, (new Date() - new Date(Number(selectedYear), 0, 1)) / (7 * 24 * 60 * 60 * 1000))
+          : 52)
+      : 4.345;
 
     return {
-       yearTotal: yearDist.toFixed(1),
-       monthTotal: monthDist.toFixed(1),
-       weeklyAvg: weeklyAvg.toFixed(1),
-       avgPace: avgPaceStr
+      totalKm,
+      totalSec,
+      totalElev,
+      count: filteredActivities.length,
+      weeklyAvgKm: totalKm > 0 ? totalKm / divisor : 0,
+      avgSessionMin: filteredActivities.length > 0 ? Math.round(totalSec / 60 / filteredActivities.length) : 0,
+      avgPace: avgPaceSec > 0 ? formatPaceFromSecPerKm(avgPaceSec) : '—',
+      fastestPace: fastestPaceSec > 0 ? formatPaceFromSecPerKm(fastestPaceSec) : null,
+      avgHR,
+      kmDelta: pctDelta(totalKm, prevKm),
+      timeDelta: pctDelta(totalSec, prevSec),
+      prevLabel: selectedMonth === 'ALL' ? 'vs prev yr' : 'vs prev mo',
     };
-  }, [activities, selectedYear, selectedMonth]);
+  }, [filteredActivities, previousPeriodActivities, selectedMonth, selectedYear]);
 
-  const loadDistributionData = useMemo(() => {
-    const targetMonth = selectedMonth === 'ALL' ? new Date().getMonth().toString() : selectedMonth;
-    const weeks = [
-      { name: '1-7 (WK 1)', km: 0 },
-      { name: '8-14 (WK 2)', km: 0 },
-      { name: '15-21 (WK 3)', km: 0 },
-      { name: '22-28 (WK 4)', km: 0 },
-      { name: '29+ (WK 5)', km: 0 },
-    ];
-    if (activities) {
-      activities.forEach(a => {
-        if (!a.start_date_local) return;
-        const d = new Date(a.start_date_local);
-        if (d.getFullYear().toString() === selectedYear && d.getMonth().toString() === targetMonth) {
-          let weekIdx = Math.floor((d.getDate() - 1) / 7);
-          if (weekIdx > 4) weekIdx = 4;
-          weeks[weekIdx].km += parseFloat(((a.distance || 0) / 1000).toFixed(2));
-        }
+  const loadData = useMemo(() => {
+    if (selectedMonth === 'ALL') {
+      const months = MONTH_NAMES.map((name) => ({ name, km: 0, sessions: 0 }));
+      filteredActivities.forEach((a) => {
+        const m = new Date(a.startDateLocal).getMonth();
+        months[m].km += a.distanceKm;
+        months[m].sessions += 1;
       });
+      return months.map((m) => ({ ...m, km: Number(m.km.toFixed(1)) }));
     }
-    return weeks.map(w => ({ ...w, km: parseFloat(w.km.toFixed(1)) }));
-  }, [activities, selectedMonth, selectedYear]);
+
+    const weeks = [
+      { name: 'Wk 1 (1–7)', km: 0, sessions: 0 },
+      { name: 'Wk 2 (8–14)', km: 0, sessions: 0 },
+      { name: 'Wk 3 (15–21)', km: 0, sessions: 0 },
+      { name: 'Wk 4 (22–28)', km: 0, sessions: 0 },
+      { name: 'Wk 5 (29+)', km: 0, sessions: 0 },
+    ];
+    filteredActivities.forEach((a) => {
+      const idx = Math.min(4, Math.floor((new Date(a.startDateLocal).getDate() - 1) / 7));
+      weeks[idx].km += a.distanceKm;
+      weeks[idx].sessions += 1;
+    });
+    return weeks.map((w) => ({ ...w, km: Number(w.km.toFixed(1)) }));
+  }, [filteredActivities, selectedMonth]);
+
+  const hrDistribution = useMemo(
+    () => computeHrZoneDistribution(filteredActivities, athleteZones),
+    [filteredActivities, athleteZones]
+  );
+
+  const paceTrendData = useMemo(() => {
+    const runs = (activities || []).filter((a) => isRunSport(a) && a.paceSecPerKm >= 150 && a.paceSecPerKm <= 720);
+    return buildPaceTrend(runs).slice(-10);
+  }, [activities]);
+
+  // Morning daily recommended distance computed from prior load, fatigue (TSB) & ACWR
+  const dailyAllowance = useMemo(
+    () => computeDailyRecommendedDistance(activities),
+    [activities]
+  );
+
+  const activeGoalKey = selectedMonth === 'ALL' ? 'yearlyKm' : 'monthlyKm';
+  const activeGoalKm = goals[activeGoalKey] || (selectedMonth === 'ALL' ? 1800 : 180);
+  const goalPct = activeGoalKm > 0 ? Math.min(100, Math.round((stats.totalKm / activeGoalKm) * 100)) : 0;
+
+  const saveGoal = () => {
+    const parsed = parseFloat(goalInput);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const next = { ...goals, [activeGoalKey]: Math.round(parsed) };
+      setGoals(next);
+      save(KEYS.GOALS, next);
+      saveAppState({ goals: next }).catch(() => {});
+    }
+    setEditingGoal(false);
+  };
+
+  if (!status?.connected && activities.length === 0 && !loading) {
+    return (
+      <div className="fade-up">
+        <EmptyState
+          icon={IconActivity}
+          title="Connect Strava to unlock your dashboard"
+          description="Authorize your subscribed Strava account via OAuth 2.0 to view live mileage trends, real heart-rate zones, pace progression, and split breakdowns."
+          action={
+            <button
+              onClick={() => connect(false)}
+              disabled={!status?.configured}
+              className="btn-primary"
+            >
+              Connect with Strava
+            </button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="fade-up">
-      {/* Massive Header */}
-      <div style={{ 
-        background: T.black, 
-        padding: '80px', 
-        marginBottom: 60, 
-        border: T.thick, 
-        borderColor: T.blue, 
-        position: 'relative' 
-      }}>
-        <div style={{ position: 'absolute', top: 40, left: 40, display: 'flex', gap: 16, zIndex: 10 }}>
-          <select 
-            value={selectedYear} 
-            onChange={e => setSelectedYear(e.target.value)}
+    <div className="fade-up" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Header + Controls */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          gap: 16,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <div className="label-caps" style={{ color: T.brand, marginBottom: 6 }}>
+            Training Overview
+          </div>
+          <h1
             style={{
-              background: T.white,
-              color: T.black,
-              border: T.thick,
-              padding: '12px 24px',
-              fontWeight: 900,
-              cursor: 'pointer',
-              fontFamily: T.mono,
-              boxShadow: T.shadowSm,
-              outline: 'none',
-              fontSize: 16
+              fontFamily: T.display,
+              fontSize: 32,
+              fontWeight: 800,
+              letterSpacing: '-0.03em',
+              color: T.text,
+              lineHeight: 1.1,
             }}
           >
-            {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
+            {selectedMonth === 'ALL' ? `${selectedYear} Season` : `${MONTH_NAMES[Number(selectedMonth)]} ${selectedYear}`}
+          </h1>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select
+            className="input-dark mono"
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(e.target.value)}
+            style={{ padding: '8px 12px', fontSize: 12, fontWeight: 600 }}
+          >
+            {availableYears.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
           </select>
 
-          <select 
-            value={selectedMonth} 
-            onChange={e => setSelectedMonth(e.target.value)}
-            style={{
-              background: T.red,
-              color: T.white,
-              border: T.thick,
-              borderColor: T.white,
-              padding: '12px 24px',
-              fontWeight: 900,
-              cursor: 'pointer',
-              fontFamily: T.mono,
-              boxShadow: T.shadowSm,
-              outline: 'none',
-              fontSize: 16
-            }}
+          <select
+            className="input-dark mono"
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            style={{ padding: '8px 12px', fontSize: 12, fontWeight: 600 }}
           >
-            {['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'].map((m, i) => (
-              <option key={i} value={i.toString()}>{m}</option>
+            <option value="ALL">All Months</option>
+            {MONTH_NAMES.map((m, i) => (
+              <option key={m} value={i.toString()}>{m}</option>
             ))}
           </select>
         </div>
+      </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', position: 'relative', zIndex: 1, marginTop: 80 }}>
-          <h1 style={{ fontSize: 120, margin: 0, color: T.white, lineHeight: 0.8 }}>STATISTICS</h1>
-          <div style={{ textAlign: 'right' }}>
-            <div className="label-mono" style={{ color: T.yellow, marginBottom: 12 }}>FILTERED_SESSIONS // {selectedYear}</div>
-            <div style={{ fontSize: 48, color: T.white }}>{filteredActivities.length}</div>
+      {/* Sport Filter Strip */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <FilterPills options={SPORT_FILTERS} value={sportFilter} onChange={setSportFilter} />
+        <span className="mono" style={{ fontSize: 12, color: T.muted }}>
+          {stats.count} sessions · avg {stats.weeklyAvgKm.toFixed(1)} km/wk
+        </span>
+      </div>
+
+      {/* Today's Morning Distance Allowance KPI (dynamic per day based on prior load & fatigue) */}
+      <Card
+        hover
+        style={{
+          padding: '20px 22px',
+          background: `linear-gradient(135deg, ${dailyAllowance.intensity.color}14 0%, ${T.surface} 55%)`,
+          borderColor: `${dailyAllowance.intensity.color}44`,
+          position: 'relative',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2,
+            background: `linear-gradient(90deg, ${dailyAllowance.intensity.color}, transparent)`,
+          }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+              <span className="label-caps" style={{ color: dailyAllowance.intensity.color, fontSize: 10 }}>
+                Today&apos;s Recommended Distance · {dailyAllowance.dayLabel}
+              </span>
+              <Tag
+                label={dailyAllowance.completed ? 'Target Hit' : dailyAllowance.intensity.label}
+                color={dailyAllowance.completed ? T.green : dailyAllowance.intensity.color}
+                bg={dailyAllowance.completed ? T.greenSoft : `${dailyAllowance.intensity.color}22`}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+              <span
+                className="tabular"
+                style={{
+                  fontFamily: T.display,
+                  fontSize: 38,
+                  fontWeight: 800,
+                  letterSpacing: '-0.03em',
+                  color: T.text,
+                  lineHeight: 1.0,
+                }}
+              >
+                {dailyAllowance.recommendedKm === 0 ? 'Rest' : `${dailyAllowance.recommendedKm}`}
+              </span>
+              {dailyAllowance.recommendedKm > 0 && (
+                <span style={{ fontSize: 15, fontWeight: 600, color: T.textSecondary }}>km ideal</span>
+              )}
+              <span className="mono" style={{ fontSize: 12, color: T.muted }}>
+                {dailyAllowance.recommendedKm > 0
+                  ? `(ideal ${dailyAllowance.minKm}–${dailyAllowance.recommendedKm} km · max safe cap ${dailyAllowance.maxSafeKm} km)`
+                  : `(max safe cap ${dailyAllowance.maxSafeKm} km)`}
+              </span>
+            </div>
+
+            <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: 8 }}>
+              {dailyAllowance.summary}
+            </div>
           </div>
-         </div>
+
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ textAlign: 'right' }}>
+              <div className="label-caps" style={{ fontSize: 9, color: T.muted }}>Done Today</div>
+              <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: dailyAllowance.overAllowance ? T.amber : dailyAllowance.completed ? T.green : T.text }}>
+                {dailyAllowance.ranTodayKm} km
+              </div>
+            </div>
+            <div style={{ width: 1, height: 32, background: T.border }} />
+            <div style={{ textAlign: 'right' }}>
+              <div className="label-caps" style={{ fontSize: 9, color: T.muted }}>Left Today</div>
+              <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: dailyAllowance.remainingKm === 0 ? T.green : T.text }}>
+                {dailyAllowance.remainingKm} km
+              </div>
+            </div>
+            <div style={{ width: 1, height: 32, background: T.border }} />
+            <div style={{ textAlign: 'right' }}>
+              <div className="label-caps" style={{ fontSize: 9, color: T.muted }}>Yesterday</div>
+              <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: T.textSecondary }}>
+                {dailyAllowance.ranYesterdayKm} km
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {dailyAllowance.recommendedKm > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <ProgressBar
+              value={dailyAllowance.ranTodayKm}
+              max={dailyAllowance.recommendedKm}
+              color={dailyAllowance.overAllowance ? T.amber : dailyAllowance.completed ? T.green : dailyAllowance.intensity.color}
+              height={6}
+            />
+          </div>
+        )}
+      </Card>
+
+      {/* Primary KPI Grid */}
+      <div className="kpi-grid">
+        <StatCard
+          label="Total Distance"
+          value={stats.totalKm.toFixed(1)}
+          unit="km"
+          sub={`${stats.count} sessions · ${stats.prevLabel}`}
+          delta={stats.kmDelta}
+          accent={T.brand}
+          icon={IconActivity}
+        />
+        <StatCard
+          label="Moving Time"
+          value={formatHoursMinutes(stats.totalSec)}
+          sub={`Avg ${stats.avgSessionMin}m / session`}
+          delta={stats.timeDelta}
+          accent={T.blue}
+          icon={IconClock}
+        />
+        <StatCard
+          label="Avg Run Pace"
+          value={stats.avgPace.replace('/km', '')}
+          unit={stats.avgPace !== '—' ? '/km' : ''}
+          sub={stats.fastestPace ? `Fastest ${stats.fastestPace}` : 'No qualifying runs'}
+          accent={T.green}
+          icon={IconFlame}
+        />
+        <StatCard
+          label="Elevation & HR"
+          value={stats.totalElev.toLocaleString()}
+          unit="m"
+          sub={stats.avgHR > 0 ? `Avg HR ${stats.avgHR} bpm` : 'No HR data'}
+          accent={T.amber}
+          icon={IconMountain}
+        />
       </div>
 
-      {/* Primary Metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 32, marginBottom: 80 }}>
-        <StatCard label="KM THIS YEAR" value={customStats.yearTotal} accent={T.blue} />
-        <StatCard label="KM THIS MONTH" value={customStats.monthTotal} accent={T.red} />
-        <StatCard label="WEEKLY AVERAGE" value={customStats.weeklyAvg} accent={T.yellow} />
-        <StatCard label="AVG PACE" value={customStats.avgPace} accent={T.black} />
-      </div>
+      {/* Distance Goal Progress Bar */}
+      <Card style={{ padding: '16px 20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconTarget size={15} color={T.brand} />
+            <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>
+              {selectedMonth === 'ALL' ? 'Yearly' : 'Monthly'} Distance Goal
+            </span>
+            <span className="mono" style={{ fontSize: 12, color: T.textSecondary }}>
+              {stats.totalKm.toFixed(1)} / {activeGoalKm} km
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {editingGoal ? (
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min="1"
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') saveGoal(); }}
+                  className="input-dark mono"
+                  style={{ width: 90, padding: '4px 8px', fontSize: 12 }}
+                  autoFocus
+                />
+                <button onClick={saveGoal} className="btn-primary" style={{ padding: '4px 10px', fontSize: 11 }}>
+                  Save
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => { setGoalInput(String(activeGoalKm)); setEditingGoal(true); }}
+                className="btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 11 }}
+              >
+                Edit Goal
+              </button>
+            )}
+            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: goalPct >= 100 ? T.green : T.brand }}>
+              {goalPct}%
+            </span>
+          </div>
+        </div>
+        <ProgressBar value={stats.totalKm} max={activeGoalKm} color={goalPct >= 100 ? T.green : T.brand} height={8} />
+      </Card>
 
       {/* Main Charts Row */}
-      <div style={{ marginBottom: 80 }}>
-        <Card style={{ padding: '40px' }}>
-          <SectionLabel color={T.blue}>{selectedMonth === 'ALL' ? 'YEARLY_LOAD_DISTRIBUTION' : 'WEEKLY_LOAD_DISTRIBUTION'}</SectionLabel>
-          <div style={{ height: 400, width: '100%' }}>
+      <div className="dashboard-main-grid">
+        <Card>
+          <SectionLabel
+            color={T.brand}
+            subtitle={selectedMonth === 'ALL' ? 'Monthly distance across the selected year' : 'Weekly distance breakdown'}
+          >
+            Volume Load
+          </SectionLabel>
+          <div style={{ height: 270, width: '100%' }}>
             <ResponsiveContainer>
-              <BarChart data={loadDistributionData}>
-                <XAxis dataKey="name" axisLine={{ stroke: T.black, strokeWidth: 4 }} tick={{ fill: T.black, fontWeight: 900 }} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="km" fill={T.black} stroke={T.black} strokeWidth={4} />
+              <BarChart data={loadData} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
+                <CartesianGrid stroke={T.border} strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fill: T.muted, fontSize: 11, fontFamily: T.mono }}
+                  axisLine={{ stroke: T.border }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fill: T.muted, fontSize: 11, fontFamily: T.mono }}
+                  axisLine={false}
+                  tickLine={false}
+                  unit=" km"
+                  width={56}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                  content={
+                    <CustomTooltip
+                      valueFormatter={(val, _, entry) =>
+                        `${val} km (${entry?.payload?.sessions || 0} sessions)`
+                      }
+                    />
+                  }
+                />
+                <Bar dataKey="km" name="Distance" fill={T.brand} radius={[6, 6, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
+
+        <Card>
+          <SectionLabel
+            color={T.red}
+            subtitle={
+              hrDistribution.hrActivityCount > 0
+                ? `${hrDistribution.hrActivityCount} sessions with HR · ${hrDistribution.isCustom ? 'Strava zones' : 'default zones'}`
+                : 'No heart-rate data in current filter'
+            }
+          >
+            Intensity Zones
+          </SectionLabel>
+          {hrDistribution.hrActivityCount > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {hrDistribution.distribution.map((z) => (
+                <div key={z.id}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, fontSize: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: z.color,
+                          background: `${z.color}1F`,
+                          padding: '2px 6px',
+                          borderRadius: 5,
+                        }}
+                      >
+                        {z.id}
+                      </span>
+                      <span style={{ fontWeight: 600, color: T.text }}>{z.name}</span>
+                      <span className="mono" style={{ fontSize: 10, color: T.muted }}>{z.bpmLabel}</span>
+                    </div>
+                    <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary }}>
+                      {z.pct}% <span style={{ color: T.muted, fontWeight: 400 }}>({z.minutes}m)</span>
+                    </span>
+                  </div>
+                  <ProgressBar value={z.pct} max={100} color={z.color} height={7} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ padding: '44px 12px', textAlign: 'center', color: T.muted, fontSize: 13 }}>
+              <IconHeart size={20} style={{ marginBottom: 8, opacity: 0.5 }} />
+              <div>Record runs with a heart-rate monitor to populate real zone breakdowns.</div>
+            </div>
+          )}
+        </Card>
       </div>
 
       {/* Secondary Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 32 }}>
-        <Card style={{ padding: '40px' }}>
-          <SectionLabel color={T.red}>INTENSITY_ZONES</SectionLabel>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 32, justifyContent: 'center' }}>
-            {HR_ZONES.map(zone => (
-              <div key={zone.id} style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                <div style={{ width: 24, height: 24, background: zone.color, border: T.thin, flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <span className="label-mono" style={{ color: T.black }}>{zone.label}</span>
-                    <span style={{ color: T.black, fontWeight: 900 }}>25%</span>
+      <div className="dashboard-sub-grid">
+        <Card>
+          <SectionLabel
+            color={T.blue}
+            subtitle="Last 10 running weeks · lower min/km = faster"
+          >
+            Pace Trend (Easy vs Tempo)
+          </SectionLabel>
+          {paceTrendData.length > 0 ? (
+            <div style={{ height: 240, width: '100%' }}>
+              <ResponsiveContainer>
+                <LineChart data={paceTrendData} margin={{ top: 6, right: 10, left: -10, bottom: 0 }}>
+                  <CartesianGrid stroke={T.border} strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="w"
+                    tick={{ fill: T.muted, fontSize: 11, fontFamily: T.mono }}
+                    axisLine={{ stroke: T.border }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    reversed
+                    domain={['auto', 'auto']}
+                    tick={{ fill: T.muted, fontSize: 11, fontFamily: T.mono }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`}
+                    width={46}
+                  />
+                  <Tooltip
+                    content={
+                      <CustomTooltip
+                        valueFormatter={(v) => v ? formatPaceFromSecPerKm(v * 60) : '—'}
+                      />
+                    }
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="easy"
+                    name="Easy (<155 bpm)"
+                    stroke={T.green}
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: T.green }}
+                    connectNulls
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="tempo"
+                    name="Tempo (155+ bpm)"
+                    stroke={T.amber}
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: T.amber }}
+                    connectNulls
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div style={{ padding: 48, textAlign: 'center', color: T.muted, fontSize: 13 }}>
+              Not enough recent runs to plot pace trend yet.
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <SectionLabel
+            color={T.green}
+            subtitle="Click any session for splits & HR telemetry"
+            action={
+              onNavigate && (
+                <button
+                  onClick={() => onNavigate('activities')}
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: 11 }}
+                >
+                  View all
+                </button>
+              )
+            }
+          >
+            Recent Sessions
+          </SectionLabel>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {filteredActivities.length > 0 ? (
+              filteredActivities.slice(0, 6).map((a) => (
+                <div
+                  key={a.id}
+                  className="row-interactive"
+                  onClick={() => onSelectActivity && onSelectActivity(a)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '11px 14px',
+                    borderRadius: 10,
+                    background: T.surfaceElevated,
+                    border: `1px solid ${T.border}`,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                        color: T.text,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {a.name}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                      <span className="mono" style={{ fontSize: 11, color: T.muted }}>{a.date}</span>
+                      <Tag label={a.type} />
+                      {a.avgHR > 0 && (
+                        <span className="mono" style={{ fontSize: 11, color: T.textSecondary }}>{a.avgHR} bpm</span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ height: 12, background: T.bg, border: T.thin }}>
-                    <div style={{ width: '25%', height: '100%', background: zone.color, borderRight: T.thin }} />
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: T.text }}>
+                      {a.distanceKm.toFixed(2)} km
+                    </div>
+                    <div className="mono" style={{ fontSize: 11, color: T.muted, marginTop: 2 }}>
+                      {a.pace}
+                    </div>
                   </div>
                 </div>
+              ))
+            ) : (
+              <div style={{ padding: 36, textAlign: 'center', color: T.muted, fontSize: 13 }}>
+                No sessions match the selected filters.
               </div>
-            ))}
+            )}
           </div>
         </Card>
-        <Card style={{ padding: '40px' }}>
-          <SectionLabel color={T.yellow}>ACTIVITY_STREAM</SectionLabel>
-          <RecentActivityStream onSelect={onSelectActivity} />
-        </Card>
       </div>
+
+      {/* Pro Analytics Suite: Training Load/ACWR, Heatmap, PRs, Gear, Webhooks/LAN/EXE */}
+      <TrainingLoadPanel activities={activities} />
+      <ConsistencyHeatmap activities={activities} />
+      <PersonalRecordsPanel activities={activities} onSelectActivity={onSelectActivity} />
+      <GearMileagePanel activities={activities} athleteProfile={athleteProfile} />
+      <ConnectivityPanel />
     </div>
   );
 }

@@ -1,0 +1,18 @@
+{
+  "short_name": "RUNNALYZE",
+  "name": "RUNNALYZE — Performance Tracker",
+  "description": "Personal running, HYROX, strength & nutrition tracker powered by Strava.",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#090c10",
+  "background_color": "#090c10"
+}

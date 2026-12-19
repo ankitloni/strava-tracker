@@ -1,29 +1,50 @@
 const theme = {
-  bg: '#f8fafc',
-  surface: '#ffffff',
-  text: '#0f172a',
-  mutedForeground: '#64748b',
-  border: '#cbd5e1',
-  blue: '#2563eb', // Neo-Brutalist primary blue
-  red: '#dc2626', // Neo-Brutalist primary red
-  yellow: '#eab308', // Neo-Brutalist primary yellow
-  black: '#0f172a',
-  white: '#ffffff',
-  accent: '#0f172a',
-  accentSecondary: '#2563eb',
-  accentTertiary: '#dc2626',
-  destructive: '#ef4444',
-  shadowSm: '4px 4px 0px 0px rgba(15, 23, 42, 1)',
-  shadowMd: '8px 8px 0px 0px rgba(15, 23, 42, 1)',
-  shadowLg: '12px 12px 0px 0px rgba(15, 23, 42, 1)',
-  thin: '2px solid #0f172a',
-  medium: '4px solid #0f172a',
-  thick: '8px solid #0f172a',
-  heading: "'Outfit', sans-serif",
-  body: "'Outfit', sans-serif",
-  mono: "'Share Tech Mono', monospace",
-  chamfer: 'polygon(0 0, 80% 0, 100% 20%, 100% 100%, 20% 100%, 0 80%)',
-  chamferSm: 'polygon(0 0, 90% 0, 100% 10%, 100% 100%, 10% 100%, 0 90%)',
+  // Surfaces
+  bg: '#090c10',
+  surface: '#11161d',
+  surfaceElevated: '#161c26',
+  surfaceHover: '#1b2330',
+  border: '#1f2836',
+  borderStrong: '#2c384b',
+
+  // Typography
+  text: '#f1f5f9',
+  textSecondary: '#94a3b8',
+  muted: '#64748b',
+  mutedForeground: '#94a3b8',
+
+  // Athletic accents (Strava / Whoop / Garmin inspired)
+  brand: '#fc4c02', // Strava orange
+  brandSoft: 'rgba(252, 76, 2, 0.14)',
+  blue: '#38bdf8',
+  blueSoft: 'rgba(56, 189, 248, 0.14)',
+  green: '#10b981',
+  greenSoft: 'rgba(16, 185, 129, 0.14)',
+  amber: '#f59e0b',
+  amberSoft: 'rgba(245, 158, 11, 0.14)',
+  red: '#f43f5e',
+  redSoft: 'rgba(244, 63, 94, 0.14)',
+  purple: '#a78bfa',
+  purpleSoft: 'rgba(167, 139, 250, 0.14)',
+
+  // Aliases kept clean for consistent usage
+  white: '#f8fafc',
+  black: '#090c10',
+  yellow: '#f59e0b',
+  accent: '#fc4c02',
+  destructive: '#f43f5e',
+
+  // Radii & Shadows
+  radiusSm: 8,
+  radius: 12,
+  radiusLg: 16,
+  shadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
+  shadowLg: '0 20px 50px rgba(0, 0, 0, 0.55)',
+
+  // Fonts
+  display: "'Plus Jakarta Sans', 'Inter', sans-serif",
+  body: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
 };
 
 export default theme;
