@@ -17,12 +17,21 @@
   --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Fluid spacing & type tokens (scales smoothly from iPhone 375px to PC 1920px) */
+  --space-page-x: clamp(12px, 3vw, 36px);
+  --space-page-y: clamp(14px, 2.5vw, 28px);
+  --space-card: clamp(14px, 2vw, 22px);
+  --space-gap: clamp(12px, 1.8vw, 18px);
+  --heading-size: clamp(24px, 3vw, 32px);
+  --kpi-size: clamp(22px, 2.8vw, 30px);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -32,6 +41,37 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Guarantee flex/grid children can shrink below wide tables, heatmaps, and charts */
+.app-shell,
+.app-main,
+.app-main > *,
+.kpi-grid > *,
+.kpi-grid-3 > *,
+.dashboard-main-grid > *,
+.dashboard-sub-grid > *,
+.two-col-grid > *,
+.nutrition-grid > *,
+.modal-metrics-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+code, pre {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.recharts-wrapper,
+.recharts-surface {
+  max-width: 100% !important;
 }
 
 body {
@@ -96,7 +136,7 @@ select option {
 .app-main {
   flex: 1;
   min-width: 0;
-  padding: 28px 36px 56px;
+  padding: var(--space-page-y) var(--space-page-x) 56px;
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
@@ -110,41 +150,41 @@ select option {
   display: none;
 }
 
-/* Responsive grids */
+/* Fluid Responsive grids */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-gap);
 }
 
 .kpi-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-gap);
 }
 
 .dashboard-main-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--space-gap);
 }
 
 .dashboard-sub-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: 18px;
+  gap: var(--space-gap);
 }
 
 .two-col-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: var(--space-gap);
 }
 
 .nutrition-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--space-gap);
 }
 
 .modal-metrics-grid {
@@ -153,9 +193,17 @@ select option {
   gap: 12px;
 }
 
+.coach-chat-card {
+  height: calc(100vh - 250px);
+  min-height: 500px;
+}
+
 .table-scroll {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Interactions */
@@ -323,9 +371,10 @@ select option {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
     background: rgba(17, 22, 29, 0.95);
     backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
@@ -340,21 +389,43 @@ select option {
     right: 0;
     background: rgba(17, 22, 29, 0.96);
     backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--border);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
     z-index: 70;
   }
   .app-main {
-    padding: 18px 16px 88px;
+    padding: var(--space-page-y) max(var(--space-page-x), env(safe-area-inset-right, 0px)) calc(84px + env(safe-area-inset-bottom, 0px)) max(var(--space-page-x), env(safe-area-inset-left, 0px));
   }
   .modal-metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .coach-chat-card {
+    height: min(68dvh, 560px);
+    min-height: 400px;
+  }
+  /* Prevent iOS Safari from auto-zooming on input/select/textarea focus */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+  h1 {
+    font-size: var(--heading-size) !important;
+  }
 }
 
 @media (max-width: 560px) {
-  .kpi-grid,
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
   .kpi-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (max-width: 370px) {
+  .kpi-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

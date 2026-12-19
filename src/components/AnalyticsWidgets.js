@@ -162,7 +162,7 @@ export function ConsistencyHeatmap({ activities }) {
         Consistency Heatmap
       </SectionLabel>
 
-      <div className="table-scroll" style={{ paddingBottom: 6 }}>
+      <div className="table-scroll" style={{ paddingBottom: 6, display: 'block' }}>
         <div style={{ display: 'inline-flex', gap: 3, minWidth: 'fit-content' }}>
           {weeks.map((week, wIdx) => (
             <div key={wIdx} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>

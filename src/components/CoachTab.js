@@ -464,7 +464,7 @@ export default function CoachTab() {
       {/* Main Split: Chat + Context Sidebar */}
       <div className="dashboard-main-grid" style={{ alignItems: 'start' }}>
         {/* Chat Card */}
-        <Card style={{ padding: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 250px)', minHeight: 500, overflow: 'hidden' }}>
+        <Card className="coach-chat-card" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* Messages */}
           <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {messages.map((m) => {

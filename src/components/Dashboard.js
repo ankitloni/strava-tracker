@@ -703,7 +703,7 @@ export default function Dashboard({ onSelectActivity, onNavigate }) {
                     cursor: 'pointer',
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
                         fontSize: 13.5,

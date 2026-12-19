@@ -72,7 +72,9 @@ export function Card({ children, style, hover = false, ...props }) {
         background: T.surface,
         border: `1px solid ${T.border}`,
         borderRadius: T.radiusLg,
-        padding: 22,
+        padding: 'var(--space-card)',
+        minWidth: 0,
+        maxWidth: '100%',
         ...style,
       }}
       {...props}
@@ -170,7 +172,7 @@ export function StatCard({ label, value, unit, sub, delta, accent = T.blue, icon
           className="tabular"
           style={{
             fontFamily: T.display,
-            fontSize: 30,
+            fontSize: 'var(--kpi-size)',
             fontWeight: 800,
             letterSpacing: '-0.03em',
             lineHeight: 1.05,
@@ -490,7 +492,7 @@ export function ActivityModal({ activity, onClose }) {
         style={{
           width: 820,
           maxWidth: '100%',
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           background: T.surface,
           border: `1px solid ${T.borderStrong}`,
           borderRadius: 18,
