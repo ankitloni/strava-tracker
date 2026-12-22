@@ -1,25 +1,69 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import T from '../styles/theme';
 import { IconActivity } from './Icons';
 
 export default function PasscodeGate({ children }) {
-  const [state, setState] = useState('checking'); // 'checking' | 'open' | 'locked'
+  const [state, setState] = useState('checking'); // 'checking' | 'open' | 'locked' | 'error'
+  const [slowNotice, setSlowNotice] = useState(false);
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    fetch('/api/auth/status', { headers: { Accept: 'application/json' } })
-      .then((res) => res.json())
+  const checkAuth = useCallback(() => {
+    setState('checking');
+    setSlowNotice(false);
+    setError(null);
+
+    let cancelled = false;
+    const slowTimer = setTimeout(() => {
+      if (!cancelled) setSlowNotice(true);
+    }, 4000);
+    const controller = new AbortController();
+    let timedOut = false;
+    const abortTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 45000);
+
+    fetch('/api/auth/status', {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
+        if (cancelled) return;
         if (!data?.required || data?.authenticated) setState('open');
         else setState('locked');
       })
-      .catch(() => {
-        // Never block local dev if auth endpoint is unreachable
-        setState('open');
+      .catch((err) => {
+        if (cancelled && !timedOut) return;
+        setError(
+          timedOut
+            ? 'Server is still waking up or unreachable. Tap Retry in a few seconds.'
+            : `Unable to reach server (${err?.message || 'network error'}).`
+        );
+        setState('error');
+      })
+      .finally(() => {
+        clearTimeout(slowTimer);
+        clearTimeout(abortTimer);
       });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      controller.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    return checkAuth();
+  }, [checkAuth]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -30,6 +74,7 @@ export default function PasscodeGate({ children }) {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ passcode }),
       });
       if (res.ok) {
@@ -47,8 +92,29 @@ export default function PasscodeGate({ children }) {
 
   if (state === 'checking') {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.muted, fontSize: 13 }}>
-        Loading RUNNALYZE...
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24, textAlign: 'center', color: T.muted, fontSize: 13 }}>
+        <div style={{ color: T.text, fontWeight: 600 }}>Loading RUNNALYZE...</div>
+        {slowNotice && (
+          <div style={{ maxWidth: 320, fontSize: 12, lineHeight: 1.5, color: T.textSecondary }}>
+            Waking up the cloud server on Render — on the free plan this usually takes 30–50 seconds after idle time.
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (state === 'error') {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, textAlign: 'center' }}>
+        <div style={{ fontFamily: T.display, fontSize: 18, fontWeight: 700, color: T.text }}>
+          Could not connect to RUNNALYZE
+        </div>
+        <div style={{ maxWidth: 340, fontSize: 13, color: T.textSecondary, lineHeight: 1.5 }}>
+          {error}
+        </div>
+        <button onClick={checkAuth} className="btn-primary">
+          Retry
+        </button>
       </div>
     );
   }
@@ -56,7 +122,7 @@ export default function PasscodeGate({ children }) {
   if (state === 'open') return children;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <form
         onSubmit={handleSubmit}
         style={{
@@ -90,7 +156,7 @@ export default function PasscodeGate({ children }) {
           onChange={(e) => setPasscode(e.target.value)}
           placeholder="Enter passcode"
           className="input-dark"
-          style={{ padding: '12px 14px', fontSize: 14 }}
+          style={{ padding: '12px 14px', fontSize: 16 }}
           autoFocus
         />
 

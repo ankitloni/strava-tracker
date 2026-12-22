@@ -618,7 +618,12 @@ function serveStatic(req, res, pathname) {
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-  res.writeHead(200, { 'Content-Type': contentType });
+  const headers = { 'Content-Type': contentType };
+  // Never let browsers/iOS PWA cache index.html or service-worker.js across redeploys
+  if (ext === '.html' || path.basename(filePath) === 'service-worker.js') {
+    headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(filePath).pipe(res);
   return true;
 }
@@ -1159,8 +1164,9 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // Gate private API routes when APP_PASSCODE is enabled (webhooks & OAuth callback stay reachable)
+    // Gate private API routes when APP_PASSCODE is enabled (health, webhooks & OAuth callback stay reachable)
     const isPublicApi =
+      pathname === '/api/health' ||
       pathname === '/api/strava/webhook' ||
       pathname === '/api/strava/auth/callback' ||
       pathname.startsWith('/api/auth/');
